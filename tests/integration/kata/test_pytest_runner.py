@@ -32,13 +32,17 @@ if TYPE_CHECKING:
     from practice.domain.exercise import KataSpec
     from tests.integration.kata.conftest import Provision
 
+#: Wrong, and fast about it. Searching the list instead of a dict makes the same
+#: mistake, but takes a minute on the kata's long list, and twice that on a slow
+#: runner -- where the time limit then kills it before there is a report to read.
 WRONG = """\
 def two_sum(numbers, target):
     '''Looks up the complement without excluding the element's own position.'''
+    positions = {value: index for index, value in enumerate(numbers)}
     for index, value in enumerate(numbers):
         complement = target - value
-        if complement in numbers:
-            return (index, numbers.index(complement))
+        if complement in positions:
+            return (index, positions[complement])
     raise ValueError("no pair")
 """
 
