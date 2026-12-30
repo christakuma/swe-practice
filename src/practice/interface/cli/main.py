@@ -120,6 +120,8 @@ from practice.adapters.sandbox.fixture_lock import (
 )
 from practice.adapters.sandbox.fixture_runner import FixtureError
 from practice.application.errors import ApplicationError
+from practice.application.today import as_json as today_as_json
+from practice.application.today import plan_today
 from practice.application.tutor import as_json, render_markdown
 from practice.composition import build_services
 from practice.config import (
@@ -237,6 +239,16 @@ class ContextFormat(StrEnum):
     """
 
     MARKDOWN = "markdown"
+    JSON = "json"
+
+
+class TodayFormat(StrEnum):
+    """How `practice today` writes its lists. `ContextFormat`'s argument, with the
+    default the other way round in spirit: here text is for a person at a
+    terminal, and JSON is for the program that asked instead of them.
+    """
+
+    TEXT = "text"
     JSON = "json"
 
 
@@ -1039,6 +1051,119 @@ def attempts(
         f"{len(open_attempts)} open {_plural('attempt', len(open_attempts))}. "
         f"Resume one with `practice resume <id>`, or `practice abandon <id>`."
     )
+
+
+@app.command()
+def today(
+    kinds: Annotated[
+        list[ExerciseKind] | None,
+        typer.Option("--kind", help="Offer only this kind. Repeatable."),
+    ] = None,
+    difficulties: Annotated[
+        list[Difficulty] | None,
+        typer.Option("--difficulty", help="Offer only this difficulty. Repeatable."),
+    ] = None,
+    limit: Annotated[
+        int,
+        typer.Option("--limit", min=1, help="How many of each to list."),
+    ] = 5,
+    output_format: Annotated[
+        TodayFormat,
+        typer.Option("--format", help="text to read, json for another program."),
+    ] = TodayFormat.TEXT,
+    workspaces: Annotated[
+        Path | None,
+        typer.Option(
+            "--workspace-root",
+            envvar=WORKSPACE_ROOT_ENV,
+            help="Where attempt workspaces live. Defaults to the user cache.",
+        ),
+    ] = None,
+    content: Annotated[
+        Path | None,
+        typer.Option(
+            "--content-root",
+            envvar=CONTENT_ROOT_ENV,
+            help="The exercise library to offer from. Defaults to this project's.",
+        ),
+    ] = None,
+    db: Annotated[
+        Path | None,
+        typer.Option(
+            "--database",
+            envvar=DATABASE_PATH_ENV,
+            help="The attempt database. Defaults to the user data directory.",
+        ),
+    ] = None,
+) -> None:
+    """List what to practise today: unfinished, due for review, and new.
+
+    The dashboard's question, for a terminal and for other programs. It starts
+    nothing and schedules nothing; `practice start` takes any id it prints.
+
+        practice today
+        practice today --kind kata --difficulty easy --difficulty medium
+        practice today --format json --limit 1
+
+    `--format json` is what another program on this machine should read rather
+    than the database, whose tables are free to change (`application/today.py`).
+    It is written as UTF-8 bytes for the reason `context` gives.
+    """
+    services = build_services(
+        content=content.resolve() if content is not None else None,
+        workspaces=workspaces.resolve() if workspaces is not None else None,
+        database=db.resolve() if db is not None else None,
+    )
+    offered = plan_today(
+        open_attempts=services.list_open_attempts(),
+        queue=services.review_queue(),
+        records=services.recall_exercises(),
+        criteria=ExerciseFilter(
+            kinds=frozenset(kinds or ()),
+            difficulties=frozenset(difficulties or ()),
+        ),
+    ).first(limit)
+
+    if output_format is TodayFormat.JSON:
+        text = json.dumps(today_as_json(offered), indent=2, ensure_ascii=False)
+        typer.get_binary_stream("stdout").write(f"{text}\n".encode())
+        return
+
+    if offered.is_empty:
+        typer.echo("Nothing to practise that matches.")
+        return
+    for heading, rows in (
+        (
+            "Unfinished",
+            [
+                (f"{found.attempt.exercise_id}", f"resume {found.attempt.id}")
+                for found in offered.unfinished
+            ],
+        ),
+        (
+            "Due for review",
+            [
+                (
+                    f"{row.exercise.id}",
+                    f"{row.days_overdue} {_plural('day', row.days_overdue)} overdue"
+                    if row.days_overdue
+                    else "due today",
+                )
+                for row in offered.due
+            ],
+        ),
+        (
+            "New",
+            [
+                (f"{row.exercise.id}", row.exercise.difficulty.value)
+                for row in offered.new
+            ],
+        ),
+    ):
+        if rows:
+            typer.secho(heading, bold=True)
+            for name, detail in rows:
+                typer.echo(f"  {name}  ({detail})")
 
 
 @app.command()

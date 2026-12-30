@@ -574,6 +574,18 @@ exercise, because tags are what generalise; an activity window that draws its
 idle days; and the whole attempt history. The charts are hand-rolled inline SVG
 generated in Python, with every figure also printed in words beside the picture.
 
+`practice today` asks the same question from a terminal, and keeps the three
+reasons apart: an attempt you left open, a review that is due, and the next
+thing you have never passed. It starts nothing and schedules nothing.
+
+```bash
+uv run practice today --kind kata --difficulty easy --difficulty medium
+uv run practice today --format json --limit 1
+```
+
+The JSON is for another program on this machine that wants to offer you a
+problem. It is versioned, which the database's tables are not.
+
 ## Interview conditions
 
 Every exercise can be opened a second way, and the choice is made once:

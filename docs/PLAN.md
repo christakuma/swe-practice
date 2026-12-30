@@ -7092,3 +7092,20 @@ through `RepoQuery`, the grader's port, which gained `worktree_paths()`
 `application/completion.py`. Flags are deliberately not completed: a Tab key
 teaches whatever it offers. Tab on an empty line still moves focus, so the
 console is not a keyboard trap.
+
+**2026-12-30 — `practice today`, because a second program wanted to ask.**
+Morning Routine, a separate app on the same machine, offers one problem a day
+and had no way to find out which. There is no JSON API (ADR 0007), and the
+alternative it had was opening `practice.db` itself, which would have made every
+migration a breaking change to a program this repository's tests cannot see.
+So the CLI, already the second adapter over the same use cases, gained a command
+that prints the answer and changes nothing. No ADR: ADR 0007 is about what the
+*web app* returns, and still holds.
+
+**The queue could not be printed as it was.** It is one list, and a chooser needs
+to know why each row is on it. It also calls an exercise new until it is
+*scheduled*, so a kata solved without pressing a grade would have been offered
+again as unseen. `application/today.py` joins the open attempts, the queue and
+the attempt log, and is a pure function over three existing reads rather than a
+use case of its own. `tests/unit/application/test_today.py` is one case per
+disagreement between those three.
