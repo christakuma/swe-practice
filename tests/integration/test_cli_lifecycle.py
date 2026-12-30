@@ -14,6 +14,7 @@ with the other kind's flag, `gc` on a workspace that is still in use.
 
 from __future__ import annotations
 
+import re
 import shutil
 import stat
 from pathlib import Path
@@ -39,6 +40,8 @@ def two_sum(numbers, target):
 
 runner = CliRunner()
 
+COLOUR = re.compile(r"\x1b\[[0-9;]*m")
+
 
 @pytest.fixture
 def storage(tmp_path: Path) -> tuple[Path, Path]:
@@ -52,6 +55,9 @@ def run(storage: tuple[Path, Path], *arguments: str) -> tuple[int, str]:
     Passed rather than left to the environment so a failure names them, and so these
     tests do not depend on the autouse database fixture being the thing that saved
     them from writing to a real history.
+
+    Without its colours, because Typer always colours errors on GitHub Actions, and
+    puts the codes inside a flag's name: `--interview` is then nowhere in the output.
     """
     workspaces, database = storage
     result = runner.invoke(
@@ -64,7 +70,7 @@ def run(storage: tuple[Path, Path], *arguments: str) -> tuple[int, str]:
             str(database),
         ],
     )
-    return result.exit_code, result.output
+    return result.exit_code, COLOUR.sub("", result.output)
 
 
 def start(storage: tuple[Path, Path], exercise: str) -> str:
